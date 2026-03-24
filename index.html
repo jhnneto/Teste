@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animação: Condução Térmica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            background: #1e293b;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="text-center mb-8">
+        <h1 class="text-3xl font-bold text-orange-500 tracking-tight">Condução Térmica</h1>
+        <p class="text-slate-400 mt-2">Transferência de energia cinética entre partículas</p>
+    </div>
+
+    <canvas id="thermalCanvas"></canvas>
+
+    <div class="mt-10 max-w-lg text-center px-6">
+        <p class="text-slate-500 text-sm">
+            A fonte de calor (chama) agita as primeiras partículas, que transferem essa vibração para as vizinhas através de colisões microscópicas.
+        </p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('thermalCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Configurações fixas para a animação
+        const ROWS = 10;
+        const COLS = 26;
+        const SPACING = 28;
+        const LEFT_MARGIN = 100; // Espaço maior para a chama
+        const RIGHT_MARGIN = 40;
+        const TOP_BOTTOM_MARGIN = 40;
+        const CONDUCTIVITY = 0.04; 
+        
+        canvas.width = COLS * SPACING + LEFT_MARGIN + RIGHT_MARGIN;
+        canvas.height = ROWS * SPACING + TOP_BOTTOM_MARGIN * 2;
+
+        let particles = [];
+        let flameParticles = [];
+
+        class Particle {
+            constructor(r, c) {
+                this.r = r;
+                this.c = c;
+                this.x = LEFT_MARGIN + c * SPACING;
+                this.y = TOP_BOTTOM_MARGIN + r * SPACING;
+                this.temp = 0; 
+                this.vx = 0;
+                this.vy = 0;
+            }
+
+            update(neighbors) {
+                if (this.c === 0) {
+                    this.temp = 100;
+                } else {
+                    let sumDiff = 0;
+                    neighbors.forEach(n => {
+                        sumDiff += (n.temp - this.temp);
+                    });
+                    this.temp += (sumDiff * CONDUCTIVITY) - (this.temp * 0.0005);
+                }
+
+                if (this.temp < 0) this.temp = 0;
+                if (this.temp > 100) this.temp = 100;
+
+                const amplitude = this.temp * 0.12;
+                this.vx = (Math.random() - 0.5) * amplitude;
+                this.vy = (Math.random() - 0.5) * amplitude;
+            }
+
+            draw() {
+                const ratio = this.temp / 100;
+                const r = Math.floor(50 + ratio * 205);
+                const g = Math.floor(100 - ratio * 50);
+                const b = Math.floor(255 - ratio * 200);
+
+                ctx.beginPath();
+                ctx.arc(this.x + this.vx, this.y + this.vy, 3 + ratio * 3, 0, Math.PI * 2);
+                ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+                
+                if (this.temp > 30) {
+                    ctx.shadowBlur = this.temp / 4;
+                    ctx.shadowColor = `rgba(${r}, ${g}, 0, 0.6)`;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fill();
+            }
+        }
+
+        // Sistema simples de partículas para a chama
+        function createFlameParticle() {
+            return {
+                x: 30 + Math.random() * 40,
+                y: canvas.height / 2 + (Math.random() - 0.5) * (ROWS * SPACING),
+                vx: (Math.random() - 0.5) * 1,
+                vy: -Math.random() * 3 - 1,
+                life: 1.0,
+                decay: 0.02 + Math.random() * 0.03,
+                size: 8 + Math.random() * 10
+            };
+        }
+
+        function drawHeatSource() {
+            // Desenha o bico ou suporte da chama (opcional)
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(10, canvas.height/2 - 20, 15, 40);
+
+            // Atualiza e desenha partículas da chama
+            if (flameParticles.length < 50) {
+                flameParticles.push(createFlameParticle());
+            }
+
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "orange";
+            
+            for (let i = flameParticles.length - 1; i >= 0; i--) {
+                let p = flameParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+
+                if (p.life <= 0) {
+                    flameParticles.splice(i, 1);
+                    continue;
+                }
+
+                const r = 255;
+                const g = Math.floor(200 * p.life);
+                const b = 0;
+                const alpha = p.life;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+        }
+
+        function init() {
+            particles = [];
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    particles.push(new Particle(r, c));
+                }
+            }
+        }
+
+        const neighborsMap = new Map();
+        function getNeighbors(p) {
+            return particles.filter(other => {
+                const dr = Math.abs(other.r - p.r);
+                const dc = Math.abs(other.c - p.c);
+                return (dr === 1 && dc === 0) || (dr === 0 && dc === 1);
+            });
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.4)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            drawHeatSource();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+            ctx.beginPath();
+            
+            particles.forEach(p => {
+                if (!neighborsMap.has(p)) neighborsMap.set(p, getNeighbors(p));
+                const neighbors = neighborsMap.get(p);
+                p.update(neighbors);
+                
+                neighbors.forEach(n => {
+                    if (n.c >= p.c && n.r >= p.r) {
+                        ctx.moveTo(p.x + p.vx, p.y + p.vy);
+                        ctx.lineTo(n.x + n.vx, n.y + n.vy);
+                    }
+                });
+            });
+            ctx.stroke();
+
+            particles.forEach(p => p.draw());
+
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = () => {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
